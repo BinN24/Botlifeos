@@ -1,4 +1,5 @@
 import { parseMessage } from "./ai.js";
+import { fallbackParse } from "./fallback.js";
 import {
   addTransaction, getTransactions, deleteTransaction, findTransactionByNote,
   getBudget, upsertBudget,
@@ -8,7 +9,6 @@ import {
   addGoal, getGoals, toggleGoalStatus,
 } from "./db.js";
 
-// ============ HELPERS ============
 function fmtRp(n) {
   try {
     return "Rp " + Math.round(Number(n) || 0).toLocaleString("id-ID");
@@ -30,9 +30,7 @@ function dayOfMonth() {
 }
 
 function healthScore(income, needs, wants, savings) {
-  if (income <= 0) {
-    return [0, "Belum ada data", "Tambahkan pemasukan untuk mulai menghitung."];
-  }
+  if (income <= 0) return [0, "Belum ada data", "Tambahkan pemasukan untuk mulai menghitung."];
   let score = 0;
   const savingsRate = (savings / income) * 100;
   score += Math.min(Math.round((savingsRate / 20) * 40), 40);
@@ -43,7 +41,6 @@ function healthScore(income, needs, wants, savings) {
   if (wantsRate <= 30) score += 30;
   else if (wantsRate <= 50) score += Math.round(30 * (1 - (wantsRate - 30) / 20));
   score = Math.max(0, Math.min(100, score));
-
   if (score >= 85) return [score, "💎 Excellent", "Keuanganmu sangat sehat!"];
   if (score >= 70) return [score, "✅ Good", "Keuangan stabil. Sedikit lagi sempurna."];
   if (score >= 50) return [score, "⚠️ Fair", "Perlu perbaikan. Fokus tingkatkan tabungan."];
@@ -63,8 +60,7 @@ function computeStats(transactions) {
   };
 }
 
-// ============ MENU ============
-function handleHelp(userId, entities) {
+function handleHelp() {
   return (
     "🤖 *Life OS Bot — Menu*\n\n" +
     "*💰 Money*\n" +
@@ -77,7 +73,7 @@ function handleHelp(userId, entities) {
     "• `tugas senin meeting jam 10` — tambah task harian\n" +
     "• `lihat weekly` — progress mingguan\n\n" +
     "*✅ Tasks*\n" +
-    "• `tambah tugas desain logo 2026-03-01 high`\n" +
+    "• `tambah tugas desain logo high`\n" +
     "• `lihat tugas` — daftar tugas\n" +
     "• `selesai tugas meeting`\n\n" +
     "*⚡ Habits*\n" +
@@ -91,7 +87,6 @@ function handleHelp(userId, entities) {
   );
 }
 
-// ============ MONEY ============
 async function handleAddExpense(userId, entities, env) {
   const amount = parseFloat(entities.amount || 0);
   if (amount <= 0) return "❓ Nominalnya berapa? Contoh: `beli kopi 25rb`";
@@ -116,11 +111,7 @@ async function handleAddExpense(userId, entities, env) {
     }
   }
 
-  return (
-    `✅ *Tercatat*\n` +
-    `💸 ${fmtRp(amount)} — ${note}\n` +
-    `📂 ${category} | 📅 ${tdate}${alert}`
-  );
+  return `✅ *Tercatat*\n💸 ${fmtRp(amount)} — ${note}\n📂 ${category} | 📅 ${tdate}${alert}`;
 }
 
 async function handleAddIncome(userId, entities, env) {
@@ -203,13 +194,9 @@ async function handleDeleteTransaction(userId, entities, env) {
   return `🗑️ Dihapus: ${tx.type} ${fmtRp(tx.amount)} — ${tx.note || ""}`;
 }
 
-// ============ WEEKLY ============
 const DAY_KEYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-// JS: 0=Sunday, 6=Saturday -> convert to Mon-Sun index
 function todayDayKey() {
   const jsDay = new Date().getDay();
-  // JS Sun=0 -> Mon=0 in our array
-  // mapping: Sun(0)->Sun(6), Mon(1)->Mon(0), ..., Sat(6)->Sat(5)
   return DAY_KEYS[jsDay === 0 ? 6 : jsDay - 1];
 }
 
@@ -244,10 +231,9 @@ async function handleWeeklyReport(userId, entities, env) {
   return lines.join("\n");
 }
 
-// ============ TASKS ============
 async function handleAddTask(userId, entities, env) {
   const name = entities.name || entities.note || entities._raw || "";
-  if (!name) return "❓ Contoh: `tambah tugas desain logo 2026-03-01 high`";
+  if (!name) return "❓ Contoh: `tambah tugas desain logo high`";
   const due = entities.date || todayStr();
   const priority = entities.priority || "Medium";
   const category = entities.task_category || "Work";
@@ -277,7 +263,6 @@ async function handleCompleteTask(userId, entities, env) {
   return `🎉 Selesai: *${t.name}*`;
 }
 
-// ============ HABITS ============
 async function handleAddHabit(userId, entities, env) {
   const name = entities.habit_name || entities.note || entities._raw || "";
   if (!name) return "❓ Contoh: `habit baru olahraga`";
@@ -324,7 +309,6 @@ async function handleListHabits(userId, entities, env) {
   return lines.join("\n");
 }
 
-// ============ GOALS ============
 async function handleAddGoal(userId, entities, env) {
   const title = entities.goal_title || entities.note || entities._raw || "";
   if (!title) return "❓ Contoh: `goal 100jt pertama reward macbook`";
@@ -357,10 +341,19 @@ async function handleToggleGoal(userId, entities, env) {
   return `🎯 *${match.title}* → ${newStatus}`;
 }
 
-// ============ ROUTER ============
 export async function route(userId, text, env) {
-  const result = await parseMessage(text, env);
+  console.log("🔍 GROQ key:", env.GROQ_API_KEY ? `set (${env.GROQ_API_KEY.length} chars, ${env.GROQ_API_KEY.slice(0, 8)}...)` : "MISSING");
+
+  let result = await parseMessage(text, env);
+  console.log("🔍 AI result:", JSON.stringify(result));
+
+  if (!result.intent || result.intent === "unknown") {
+    result = fallbackParse(text);
+    console.log("🔍 Fallback result:", JSON.stringify(result));
+  }
+
   const intent = result.intent || "unknown";
+  console.log("🔍 Final intent:", intent);
   const entities = result.entities || {};
   entities._raw = text;
 
@@ -381,33 +374,20 @@ export async function route(userId, text, env) {
     add_weekly: handleAddWeekly,
     weekly_report: handleWeeklyReport,
     delete_transaction: handleDeleteTransaction,
-    help: async () => handleHelp(userId, entities),
+    help: async () => handleHelp(),
   };
 
   if (intent === "unknown") {
-    const low = text.toLowerCase().trim();
-    if (["menu", "help", "bantuan", "start", "/start", "/help"].includes(low)) {
-      return handleHelp(userId, entities);
-    }
-    if (low.includes("weekly") || low.includes("mingguan")) {
-      return handleWeeklyReport(userId, entities, env);
-    }
-    if (low.includes("habit") && (low.includes("lihat") || low.includes("list"))) {
-      return handleListHabits(userId, entities, env);
-    }
-    if (low.includes("transaksi") && low.includes("hapus")) {
-      return handleDeleteTransaction(userId, entities, env);
-    }
     return "🤔 Maaf, aku belum paham maksudnya.\nKetik *menu* untuk lihat perintah.";
   }
 
   const fn = mapping[intent];
-  if (!fn) return handleHelp(userId, entities);
+  if (!fn) return handleHelp();
 
   try {
     return await fn(userId, entities, env);
   } catch (e) {
-    console.error(`Handler error [${intent}]:`, e);
-    return `⚠️ Error saat memproses: ${e.message}`;
+    console.error(`Handler error [${intent}]:`, e && e.message, e && e.stack);
+    return `⚠️ Error saat memproses: ${e && e.message ? e.message : "unknown"}`;
   }
 }
