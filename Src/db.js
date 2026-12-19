@@ -10,13 +10,12 @@ async function sb(env, method, path, body = null, params = {}) {
   }
   const headers = {
     "apikey": env.SUPABASE_ANON_KEY,
-    "Authorization": `Bearer ${env.SUPABASE_ANON_KEY}`,
     "Content-Type": "application/json",
   };
   if (method === "POST") {
     headers["Prefer"] = params.on_conflict
-      ? "resolution=merge-duplicates,return=representation"
-      : "return=representation";
+    ? "resolution=merge-duplicates,return=representation"
+    : "return=representation";
   }
   const res = await fetch(url.toString(), {
     method,
