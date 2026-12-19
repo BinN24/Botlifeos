@@ -20,6 +20,7 @@
   },
 
   "vars": {
+    "SUPABASE_ANON_KEY": "sb_publishable_u5BypdS8nAZLCxJoX-Gakg_AjjQm2vP",
     "SUPABASE_URL": "https://qxjsjurnowuhloyvekps.supabase.co"
-  }
+  },
 }
