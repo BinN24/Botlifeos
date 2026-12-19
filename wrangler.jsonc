@@ -14,6 +14,9 @@
     "traces": {
       "enabled": false
     }
+    "issues": {
+      "enabled": true
+    }
   },
 
   "vars": {
