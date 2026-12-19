@@ -1,3 +1,6 @@
+// Fallback parser tanpa AI — menangani perintah umum lewat regex.
+// Dipakai lebih dulu sebelum AI. Kalau fallback tidak paham, baru AI dipanggil.
+
 function parseAmount(text) {
   const m = text.match(/(\d+[\.,]?\d*)\s*(rb|ribu|k|jt|juta|m)?/i);
   if (!m) return 0;
@@ -20,36 +23,41 @@ function classifyExpense(text) {
 export function fallbackParse(text) {
   const low = text.toLowerCase().trim();
 
-  // HELP / MENU
-  if (["menu", "help", "bantuan", "start", "/start", "/help"].includes(low)) {
+  // ==================== GREETING ====================
+  if (["halo","hai","hi","tes","test","p","ping","assalamualaikum","selamat pagi","selamat siang","selamat malam"].includes(low)) {
+    return { intent: "greeting", entities: {} };
+  }
+
+  // ==================== HELP / MENU ====================
+  if (["menu","help","bantuan","start","/start","/help","fitur","perintah"].includes(low)) {
     return { intent: "help", entities: {} };
   }
 
-  // DELETE TRANSACTION
+  // ==================== HAPUS TRANSAKSI ====================
   if (/hapus\s+transaksi/.test(low)) {
     const m = text.match(/hapus\s+transaksi\s+(.+)/i);
     return { intent: "delete_transaction", entities: { note: m ? m[1] : text } };
   }
 
-  // SET BUDGET
-  if (/\b(atur budget|budget|anggaran)\b/.test(low) && /\d/.test(low)) {
+  // ==================== SET BUDGET ====================
+  if (/\b(atur\s+budget|set\s+budget|budget|anggaran)\b/.test(low) && /\d/.test(low)) {
     return {
       intent: "set_budget",
       entities: { amount: parseAmount(text), note: text },
     };
   }
 
-  // REPORT
-  if (/\b(laporan|report|ringkasan|summary|berapa pengeluaran|keuangan bulan)\b/.test(low)) {
+  // ==================== REPORT ====================
+  if (/\b(laporan|report|ringkasan|summary|berapa\s+pengeluaran|keuangan\s+bulan|keuangan\s+bulan\s+ini)\b/.test(low)) {
     return { intent: "report", entities: {} };
   }
 
-  // WEEKLY REPORT
+  // ==================== WEEKLY REPORT ====================
   if (/\b(weekly|mingguan)\b/.test(low) && !/tugas/.test(low)) {
     return { intent: "weekly_report", entities: {} };
   }
 
-  // ADD WEEKLY
+  // ==================== ADD WEEKLY ====================
   const weeklyMatch = low.match(/tugas\s+(senin|selasa|rabu|kamis|jumat|sabtu|minggu)/);
   if (weeklyMatch) {
     const map = { senin: "Mon", selasa: "Tue", rabu: "Wed", kamis: "Thu", jumat: "Fri", sabtu: "Sat", minggu: "Sun" };
@@ -61,49 +69,49 @@ export function fallbackParse(text) {
     };
   }
 
-  // ADD TASK
-  if (/tambah\s+tugas/.test(low)) {
-    const m = text.match(/tambah\s+tugas\s+(.+)/i);
+  // ==================== ADD TASK ====================
+  if (/(tambah\s+tugas|task\s+baru|new\s+task)/.test(low)) {
+    const m = text.match(/(?:tambah\s+tugas|task\s+baru|new\s+task)\s+(.+)/i);
     return {
       intent: "add_task",
       entities: { name: m ? m[1] : text, date: null, priority: "Medium", task_category: "Work" },
     };
   }
 
-  // COMPLETE TASK
-  if (/selesai\s+(tugas|task)/.test(low)) {
-    const m = text.match(/(?:selesai\s+(?:tugas|task))\s+(.+)/i);
+  // ==================== COMPLETE TASK ====================
+  if (/(selesai\s+(tugas|task)|task\s+.+\s+done|tugas\s+.+\s+selesai)/.test(low)) {
+    const m = text.match(/(?:selesai\s+(?:tugas|task)|task|tugas)\s+(.+?)(?:\s+(?:done|selesai))?$/i);
     return { intent: "complete_task", entities: { name: m ? m[1] : text } };
   }
 
-  // LIST TASKS
-  if (/lihat\s+(tugas|task)|daftar\s+tugas/.test(low)) {
+  // ==================== LIST TASKS ====================
+  if (/(lihat\s+(tugas|task)|daftar\s+tugas|list\s+task)/.test(low)) {
     return { intent: "list_tasks", entities: {} };
   }
 
-  // ADD HABIT
-  if (/habit\s+baru|tambah\s+habit/.test(low)) {
-    const m = text.match(/(?:habit\s+baru|tambah\s+habit)\s+(.+)/i);
+  // ==================== ADD HABIT ====================
+  if (/(habit\s+baru|tambah\s+habit|new\s+habit)/.test(low)) {
+    const m = text.match(/(?:habit\s+baru|tambah\s+habit|new\s+habit)\s+(.+)/i);
     return {
       intent: "add_habit",
       entities: { habit_name: m ? m[1] : text, habit_category: "Health" },
     };
   }
 
-  // LIST HABITS
-  if (/lihat\s+habit|daftar\s+habit/.test(low)) {
+  // ==================== LIST HABITS ====================
+  if (/(lihat\s+habit|daftar\s+habit|list\s+habit)/.test(low)) {
     return { intent: "list_habits", entities: {} };
   }
 
-  // CHECK HABIT
-  if (/habit\s+.+/i.test(text)) {
+  // ==================== CHECK HABIT ====================
+  if (/^habit\s+.+/i.test(text)) {
     const m = text.match(/habit\s+(.+?)(?:\s+(?:selesai|done|check))?$/i);
     return { intent: "check_habit", entities: { habit_name: m ? m[1] : text } };
   }
 
-  // ADD GOAL
-  if (/^(goal|tambah\s+goal)\s+/i.test(low)) {
-    const m = text.match(/(?:goal|tambah\s+goal)\s+(.+?)(?:\s+reward\s+(.+))?$/i);
+  // ==================== ADD GOAL ====================
+  if (/^(goal|tambah\s+goal|target\s+baru)\s+/i.test(low)) {
+    const m = text.match(/(?:goal|tambah\s+goal|target\s+baru)\s+(.+?)(?:\s+reward\s+(.+))?$/i);
     return {
       intent: "add_goal",
       entities: {
@@ -114,21 +122,21 @@ export function fallbackParse(text) {
     };
   }
 
-  // LIST GOALS
-  if (/lihat\s+goal|daftar\s+goal|vision/.test(low)) {
+  // ==================== LIST GOALS ====================
+  if (/(lihat\s+goal|daftar\s+goal|vision|list\s+goal)/.test(low)) {
     return { intent: "list_goals", entities: {} };
   }
 
-  // TOGGLE GOAL
-  if (/goal\s+.+\s+(achieved|selesai)/.test(low)) {
-    const m = text.match(/goal\s+(.+?)\s+(?:achieved|selesai)/i);
+  // ==================== TOGGLE GOAL ====================
+  if (/goal\s+.+\s+(achieved|selesai|tercapai)/.test(low)) {
+    const m = text.match(/goal\s+(.+?)\s+(?:achieved|selesai|tercapai)/i);
     return { intent: "toggle_goal", entities: { goal_title: m ? m[1] : text } };
   }
 
-  // INCOME (ada nominal + kata pemasukan)
+  // ==================== INCOME ====================
   const amount = parseAmount(text);
   if (amount > 0) {
-    if (/(gaji|pemasukan|income|bonus|freelance|honor|thr|komisi)/.test(low)) {
+    if (/(gaji|pemasukan|income|bonus|freelance|honor|thr|komisi|masuk)/.test(low)) {
       return {
         intent: "add_income",
         entities: { amount, note: text, category: "Income" },
@@ -140,5 +148,6 @@ export function fallbackParse(text) {
     };
   }
 
+  // ==================== DEFAULT ====================
   return { intent: "unknown", entities: {} };
 }
