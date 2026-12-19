@@ -344,12 +344,14 @@ async function handleToggleGoal(userId, entities, env) {
 export async function route(userId, text, env) {
   console.log("🔍 GROQ key:", env.GROQ_API_KEY ? `set (${env.GROQ_API_KEY.length} chars, ${env.GROQ_API_KEY.slice(0, 8)}...)` : "MISSING");
 
-  let result = await parseMessage(text, env);
-  console.log("🔍 AI result:", JSON.stringify(result));
+  // 1) Fallback dulu — cepat, tidak butuh AI
+  let result = fallbackParse(text);
+  console.log("🔍 Fallback result:", JSON.stringify(result));
 
+  // 2) Kalau fallback tidak paham, baru tanya AI
   if (!result.intent || result.intent === "unknown") {
-    result = fallbackParse(text);
-    console.log("🔍 Fallback result:", JSON.stringify(result));
+    result = await parseMessage(text, env);
+    console.log("🔍 AI result:", JSON.stringify(result));
   }
 
   const intent = result.intent || "unknown";
@@ -375,6 +377,7 @@ export async function route(userId, text, env) {
     weekly_report: handleWeeklyReport,
     delete_transaction: handleDeleteTransaction,
     help: async () => handleHelp(),
+    greeting: async () => "Halo! 👋 Aku Life OS Bot. Ketik *menu* untuk lihat semua fitur.",
   };
 
   if (intent === "unknown") {
@@ -390,5 +393,4 @@ export async function route(userId, text, env) {
     console.error(`Handler error [${intent}]:`, e && e.message, e && e.stack);
     return `⚠️ Error saat memproses: ${e && e.message ? e.message : "unknown"}`;
   }
-  console.log("🔍 ALL ENV KEYS:", Object.keys(env).join(", "));
 }
