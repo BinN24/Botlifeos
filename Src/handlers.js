@@ -390,4 +390,5 @@ export async function route(userId, text, env) {
     console.error(`Handler error [${intent}]:`, e && e.message, e && e.stack);
     return `⚠️ Error saat memproses: ${e && e.message ? e.message : "unknown"}`;
   }
+  console.log("🔍 ALL ENV KEYS:", Object.keys(env).join(", "));
 }
