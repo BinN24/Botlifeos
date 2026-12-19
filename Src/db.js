@@ -40,7 +40,13 @@ export async function addTransaction(env, userId, date, txType, category, amount
 }
 export async function getTransactions(env, userId, month = null) {
   const params = { user_id: `eq.${userId}`, order: "date.desc" };
-  if (month) params.date = `like.${month}%`;
+
+  if (month) {
+    const [year, m] = month.split("-").map(Number);
+    const nextMonth = m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, "0")}`;
+    params.and = `(date.gte.${month}-01,date.lt.${nextMonth}-01)`;
+  }
+
   return sb(env, "GET", "transactions", null, params);
 }
 export async function deleteTransaction(env, userId, txId) {
